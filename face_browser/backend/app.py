@@ -20,7 +20,9 @@ def create_app() -> Flask:
         FACE_BROWSER_ORGANIZED=str(Config.ORGANIZED_DIR),
     )
 
-    CORS(app, supports_credentials=False)
+    # Only this app's own pages may call it: it serves and moves private photos.
+    # 5052 is this server; 5173 is the optional page in face_browser/frontend.
+    CORS(app, origins=[f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (5052, 5173)])
 
     app.register_blueprint(system.bp)
     app.register_blueprint(persons.bp)

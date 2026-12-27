@@ -1,0 +1,19 @@
+# Face browser: web page, face groups, cats and dogs. Python 3.10 or 3.11.
+Flask==3.0.3
+Flask-Cors==4.0.1
+SQLAlchemy==2.0.23
+marshmallow==3.21.1
+insightface==0.7.3
+onnxruntime==1.16.3
+ultralytics==8.0.220
+torch<2.6
+open-clip-torch==3.2.0
+numpy==1.26.4
+opencv-python==4.10.0.84
+Pillow==10.4.0
+scikit-learn==1.5.1
+scipy==1.11.4
+faiss-cpu==1.7.4
+
+# With an NVIDIA card: replace onnxruntime with onnxruntime-gpu==1.16.3
+# Only for your own pet model (backend/models/pets.pkl): fastai

@@ -23,8 +23,8 @@ build/
 venv/
 .venv/
 env/
-Lib/
-Scripts/
+/Lib/
+/Scripts/
 
 # Data and outputs
 *.csv
@@ -54,3 +54,8 @@ Thumbs.db
 *.zip
 *.bin
 .ipynb_checkpoints/
+
+# Made when you run it: face database, models, copied photos
+face_browser/data/
+*.pt
+/pets/

@@ -21,6 +21,6 @@
     }
   },
   "include": ["src"],
-  "exclude": ["src/App.tsx"],
+  "exclude": ["src/AppWrapper.tsx"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

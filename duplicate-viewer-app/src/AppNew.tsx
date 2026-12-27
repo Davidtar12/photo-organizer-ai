@@ -3,13 +3,13 @@ import { DuplicateSet } from './lib/types'
 import { loadDuplicatesFromServer, loadMetadata, deleteFile, PaginatedResponse, bulkDeleteDuplicates } from './lib/helpers'
 import { useKeyboard } from './hooks/use-keyboard'
 import './App.css'
+import './styles/BulkView.css'
 
 type ViewMode = 'bulk' | 'review'
 
 export default function AppNew() {
   const [view, setView] = useState<ViewMode>('bulk')
   const [sets, setSets] = useState<DuplicateSet[]>([])
-  const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -18,12 +18,11 @@ export default function AppNew() {
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [deleting, setDeleting] = useState(false)
-  const [loadingMetadata, setLoadingMetadata] = useState(false)
 
   const loadMore = useCallback(async (reset = false) => {
     try {
       setLoading(true)
-      const start = reset ? 0 : offset
+      const start = reset ? 0 : sets.length
       const resp: PaginatedResponse = await loadDuplicatesFromServer(true, start, 100)
       if (reset) {
         setSets(resp.duplicates)
@@ -31,7 +30,6 @@ export default function AppNew() {
       } else {
         setSets(prev => [...prev, ...resp.duplicates])
       }
-      setOffset(start + resp.pagination.count)
       setHasMore(resp.pagination.hasMore)
       setError(null)
     } catch (e: any) {
@@ -39,7 +37,7 @@ export default function AppNew() {
     } finally {
       setLoading(false)
     }
-  }, [offset])
+  }, [sets.length])
 
   useEffect(() => { loadMore(true) }, [])
 
@@ -54,21 +52,14 @@ export default function AppNew() {
       const s = sets[currentIndex]
       if (!s) return
       if (s.original.fileSize !== undefined) return
-      try {
-        setLoadingMetadata(true)
-        const meta = await loadMetadata(currentIndex)
-        setSets(prev => {
-          const copy = [...prev]
-          copy[currentIndex] = {
-            ...copy[currentIndex],
-            original: { ...copy[currentIndex].original, ...meta.original },
-            duplicate: { ...copy[currentIndex].duplicate, ...meta.duplicate }
-          }
-          return copy
-        })
-      } finally {
-        setLoadingMetadata(false)
-      }
+      // Match by CSV row: after a deletion, the place on the screen belongs to another pair.
+      // fileSize 0 marks a file that is gone, so that it is not asked for again.
+      const meta = await loadMetadata(s.row)
+      setSets(prev => prev.map(p => p.row !== s.row ? p : {
+        ...p,
+        original: { ...p.original, fileSize: 0, ...meta.original },
+        duplicate: { ...p.duplicate, fileSize: 0, ...meta.duplicate }
+      }))
     }
     if (view === 'review') fetchMeta()
   }, [view, currentIndex, sets])
@@ -217,7 +208,7 @@ export default function AppNew() {
         <button onClick={() => setView('bulk')}>{'← Back to Bulk'}</button>
         <div style={{ color: '#666' }}>Pair {currentIndex + 1} / {sets.length}{hasMore ? '+' : ''}</div>
       </div>
-      <div className="container">
+      <div className="comparison">
         <div className="card">
           <div className="image-container">
             <img src={`http://localhost:5000/api/image?path=${encodeURIComponent(s.original.path)}`} alt="Original" className={'loaded'} />

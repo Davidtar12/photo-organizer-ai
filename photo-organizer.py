@@ -318,7 +318,13 @@ def extract_photo(path: Path) -> Tuple[Optional[PhotoInfo], Optional[Dict]]:
                 # 1. Get EXIF
                 raw_exif = img.getexif()
                 exif = _parse_exif_dict(raw_exif)
-                
+                # The date taken and the GPS are in two sub-blocks that getexif() leaves packed.
+                try:
+                    exif.update(_parse_exif_dict(raw_exif.get_ifd(0x8769)))
+                    exif['GPSInfo'] = raw_exif.get_ifd(0x8825)
+                except Exception as e:
+                    logger.debug(f"EXIF sub-block fail {path}: {e}")
+
                 # 2. Get Resolution
                 w, h = img.size
                 res = w * h
@@ -461,6 +467,7 @@ def organize_photos(photo_infos: List[PhotoInfo], organized_dir: Path, dry_run: 
         try:
             # MOVE the file (not copy/link) to avoid creating duplicates
             shutil.move(str(info.path), str(target_path))
+            info.path = target_path  # the next steps must look for the file here
             organized_count += 1
         except Exception as e:
             logger.error(f"Failed to move {info.path}: {e}")
@@ -502,18 +509,21 @@ def find_duplicates(photo_infos: List[PhotoInfo], duplicate_dir: Path, dry_run: 
                     counter += 1
                     
                 dup.duplicate_path = str(target) # Record planned path
-                duplicates.append((str(keep.path), str(dup.path)))
-                
+
                 if dry_run:
+                    duplicates.append((str(keep.path), str(dup.path)))
                     logger.info(f"[DRY-RUN] Would move duplicate {dup.path} -> {target}")
                     continue
-                    
+
                 try:
                     shutil.move(str(dup.path), str(target))
+                    dup.path = target
+                    dup.organized_path = str(target)
                     duplicate_count += 1
                 except Exception as e:
                     logger.error(f"Duplicate move failed {dup.path}: {e}")
-                    
+                duplicates.append((str(keep.path), str(dup.path)))  # where each file is now
+
     logger.info(f"Duplicate sets handled: {duplicate_count}" + (" (simulated)" if dry_run else ""))
     return duplicates
 

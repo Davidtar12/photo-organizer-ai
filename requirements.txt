@@ -1,0 +1,11 @@
+# photo-organizer.py
+# (the viewer and the face browser have their own lists in their backend folders)
+Pillow>=10.0
+imagehash>=4.3
+tqdm
+jinja2
+folium
+
+# Optional, see the README:
+# pillow-heif   iPhone photos (HEIC)
+# geopy         folder names by place; sends the photos' coordinates to OpenStreetMap

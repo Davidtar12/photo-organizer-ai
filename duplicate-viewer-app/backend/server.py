@@ -14,16 +14,23 @@ from PIL import Image
 import logging
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for React frontend
+# Only the viewer may call this server: it reads and deletes files.
+CORS(app, origins=['http://localhost:3000', 'http://127.0.0.1:3000'])
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Configuration
-PHOTO_ROOT = Path(r'C:\your_project_folder\File organizers')
+# Configuration: the same folder that you gave to photo-organizer.py --root
+if not os.path.isdir(os.environ.get('PHOTO_ROOT', '')):
+    raise SystemExit('Set PHOTO_ROOT to your photo folder before you start the server.')
+PHOTO_ROOT = Path(os.environ['PHOTO_ROOT']).resolve()
 DUPLICATES_CSV = PHOTO_ROOT / 'duplicates.csv'
 DECISIONS_DIR = PHOTO_ROOT / 'deletion_decisions'
 DECISIONS_DIR.mkdir(exist_ok=True)
+
+def inside_root(filepath):
+    """True if the file is in the photo folder, once links and '..' are followed."""
+    return Path(filepath).resolve().is_relative_to(PHOTO_ROOT)
 
 def get_file_metadata(filepath):
     """Extract metadata from image/video file - OPTIMIZED: no SHA-256 by default"""
@@ -89,6 +96,7 @@ def get_duplicates():
         duplicate_sets = []
         skipped = 0
         current_offset = 0
+        has_more = False
         
         with open(DUPLICATES_CSV, 'r', encoding='utf-8') as f:
             reader = csv.DictReader(f)
@@ -115,10 +123,12 @@ def get_duplicates():
                 
                 # Stop when we reach the limit
                 if len(duplicate_sets) >= limit:
+                    has_more = True
                     break
                 
                 duplicate_sets.append({
-                    'id': f'set-{offset + len(duplicate_sets) + 1}',
+                    'id': f'set-{i}',
+                    'row': i,
                     'original': {
                         'path': original_path,
                         'exists': True,
@@ -134,7 +144,6 @@ def get_duplicates():
         
         # Count total for pagination info
         total_count = current_offset + skipped
-        has_more = current_offset < total_count
         
         result = {
             'duplicates': duplicate_sets,
@@ -197,13 +206,8 @@ def delete_file():
         if not path.exists():
             return jsonify({'error': 'File does not exist'}), 404
             
-        # Safety check - ensure file is within allowed directories
-        allowed_dirs = [
-            Path(r'C:\path\to\your_data'),
-            Path(r'C:\your_project_folder\File organizers')
-        ]
-        
-        if not any(path.is_relative_to(allowed_dir) for allowed_dir in allowed_dirs):
+        # Safety check - only files in the photo folder
+        if not inside_root(path):
             return jsonify({'error': 'File is outside allowed directories'}), 403
             
         # Delete the file
@@ -229,14 +233,9 @@ def delete_both():
         original = Path(original_path)
         duplicate = Path(duplicate_path)
         
-        # Safety check - ensure files are within allowed directories
-        allowed_dirs = [
-            Path(r'C:\path\to\your_data'),
-            Path(r'C:\your_project_folder\File organizers')
-        ]
-        
+        # Safety check - only files in the photo folder
         for path in [original, duplicate]:
-            if not any(path.is_relative_to(allowed_dir) for allowed_dir in allowed_dirs):
+            if not inside_root(path):
                 return jsonify({'error': f'File outside allowed directories: {path}'}), 403
         
         deleted = []
@@ -281,11 +280,6 @@ def bulk_delete_duplicates():
         if not pairs:
             return jsonify({'error': 'No pairs provided'}), 400
         
-        allowed_dirs = [
-            Path(r'C:\path\to\your_data'),
-            Path(r'C:\your_project_folder\File organizers')
-        ]
-        
         deleted = []
         errors = []
         
@@ -297,7 +291,7 @@ def bulk_delete_duplicates():
             path = Path(duplicate_path)
             
             # Validate path is in allowed directories
-            if not any(path.is_relative_to(allowed_dir) for allowed_dir in allowed_dirs):
+            if not inside_root(path):
                 errors.append(f'{path.name}: Outside allowed directories')
                 continue
             
@@ -384,6 +378,8 @@ def serve_image():
             return jsonify({'error': 'No path provided'}), 400
         
         path = Path(filepath)
+        if not inside_root(path):
+            return jsonify({'error': 'File is outside the photo folder'}), 403
         if not path.exists():
             logger.warning(f"Image not found: {path}")
             return jsonify({'error': 'Image not found'}), 404
@@ -400,4 +396,4 @@ def serve_image():
 if __name__ == '__main__':
     logger.info("Starting Photo Duplicate Viewer server...")
     logger.info(f"Looking for duplicates.csv at: {DUPLICATES_CSV}")
-    app.run(debug=True, port=5000, host='127.0.0.1')
+    app.run(port=5000, host='127.0.0.1')

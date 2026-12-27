@@ -24,10 +24,7 @@ def scan_images(root_dir: Path, max_files: int = None):
     """Find all image files in the directory."""
     logger.info(f"Scanning for images in {root_dir}...")
     
-    images = []
-    for ext in IMAGE_EXTENSIONS:
-        images.extend(root_dir.rglob(f'*{ext}'))
-        images.extend(root_dir.rglob(f'*{ext.upper()}'))
+    images = sorted(p for p in root_dir.rglob('*') if p.suffix.lower() in IMAGE_EXTENSIONS)
     
     if max_files:
         images = images[:max_files]
